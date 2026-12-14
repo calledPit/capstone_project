@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+/*
+  Design system SiberSentri: palet "Ungu Malam" mengikuti referensi desain
+  (ungu sebagai warna merek, kuning sebagai aksen grafik, latar hampir hitam pada tema gelap).
+
+  - brand-*   : warna merek (tombol, tautan, fokus, grafik)
+  - accent    : kuning, HANYA untuk aksen grafik (garis pembanding), bukan tingkat bahaya
+  - slate-*   : netral; nilainya dibalik pada tema gelap
+  - surface / page / side / on-brand : warna kartu, latar halaman, sidebar, teks di atas tombol
+  - red / orange / amber / green / sky / violet : HANYA untuk tingkat bahaya & status,
+    diberi versi gelap agar tetap terbaca
+
+  Tema diatur lewat atribut data-theme="light" | "dark" pada <html> (lihat src/theme.js).
+*/
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Outfit", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --color-logo-light: #7ba9b6;
+  --color-logo-dark: #608e9b;
+
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-300: #a78bfa;
+  --color-brand-400: #8b5cf6;
+  --color-brand-500: #7c3aed;
+  --color-brand-600: #6d28d9;
+  --color-brand-700: #5b21b6;
+  --color-brand-800: #4c1d95;
+  --color-brand-900: #2e1065;
+
+  --color-slate-50: #f7f6fa;
+  --color-slate-100: #efedf4;
+  --color-slate-200: #e6e3ee;
+  --color-slate-300: #d0cbdc;
+  --color-slate-400: #9893a8;
+  --color-slate-500: #6b6680;
+  --color-slate-600: #514c63;
+  --color-slate-700: #3b374a;
+  --color-slate-800: #26232f;
+  --color-slate-900: #14121a;
+
+  --color-page: #f3f1f8;
+  --color-surface: #ffffff;
+  --color-side: #ffffff;
+  --color-side-end: #f7f5fc;
+  --color-on-brand: #ffffff;
+  --color-accent: #d4a106;
+  --color-highlight: #e9d5ff; /* chip terpilih, seperti tanggal aktif di referensi */
+
+  --radius-card: 1.25rem;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-brand-50: #1d1530;
+  --color-brand-100: #2a1f45;
+  --color-brand-200: #3b2a63;
+  --color-brand-300: #8b5cf6;
+  --color-brand-400: #9f75f8;
+  --color-brand-500: #a78bfa;
+  --color-brand-600: #c4b5fd;
+  --color-brand-700: #ddd6fe;
+  --color-brand-800: #ede9fe;
+  --color-brand-900: #f5f3ff;
+
+  --color-slate-50: #1a1a1e;
+  --color-slate-100: #1f1f24;
+  --color-slate-200: #26262c;
+  --color-slate-300: #34343b;
+  --color-slate-400: #6b6b76;
+  --color-slate-500: #9a9aa6;
+  --color-slate-600: #b4b4be;
+  --color-slate-700: #cfcfd7;
+  --color-slate-800: #e2e2e8;
+  --color-slate-900: #f4f4f7;
+
+  --color-page: #050506;
+  --color-surface: #131316;
+  --color-side: #1f1f23;
+  --color-side-end: #111113;
+  --color-on-brand: #160f24;
+  --color-accent: #facc15;
+  --color-highlight: #e9d5ff;
+
+  /* Warna status: latar redup, teks terang dan lembut (tidak menyilaukan di latar gelap) */
+  --color-red-50: #2a1216;
+  --color-red-100: #3b1519;
+  --color-red-200: #5c1f27;
+  --color-red-300: #7f2a35;
+  --color-red-600: #ee8b8b;
+  --color-red-700: #f2a9a9;
+  --color-orange-50: #2c1a0c;
+  --color-orange-100: #3a1f0c;
+  --color-orange-600: #eba679;
+  --color-orange-700: #f0bf95;
+  --color-orange-800: #fed7aa;
+  --color-amber-100: #33280a;
+  --color-amber-600: #fbbf24;
+  --color-amber-700: #fcd34d;
+  --color-green-50: #0f2418;
+  --color-green-100: #12301c;
+  --color-green-600: #7fcb9c;
+  --color-green-700: #93d3ad;
+  --color-sky-100: #0f2a38;
+  --color-sky-700: #7dd3fc;
+  --color-violet-100: #241a3d;
+  --color-violet-700: #c4b5fd;
+}
+
+body {
+  @apply bg-page text-slate-900 antialiased;
+}
+
+h1, h2, .font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Animasi buka panel dropdown (komponen Select) */
+@keyframes select-pop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.select-pop {
+  transform-origin: top;
+  animation: select-pop 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .select-pop { animation: none; }
+}
+
+/* Latar sidebar: gradasi vertikal halus. Interpolasi di ruang warna OKLab dengan titik-titik
+   mengikuti kurva ease-in-out, agar perubahan warna merata (tidak terlihat "patah" / banding). */
+.sidebar-bg {
+  background: linear-gradient(
+    to bottom,
+    var(--color-side) 0%,
+    color-mix(in oklab, var(--color-side), var(--color-side-end) 8%) 15%,
+    color-mix(in oklab, var(--color-side), var(--color-side-end) 30%) 35%,
+    color-mix(in oklab, var(--color-side), var(--color-side-end) 62%) 60%,
+    color-mix(in oklab, var(--color-side), var(--color-side-end) 88%) 82%,
+    var(--color-side-end) 100%
+  );
+}
+
+/* Autofill browser (Chrome/Edge) memberi warna latar sendiri pada input yang terisi otomatis.
+   Samakan dengan warna kartu dan teks biasa agar input tidak berubah warna saat terisi. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px var(--color-surface) inset;
+  box-shadow: 0 0 0 1000px var(--color-surface) inset;
+  -webkit-text-fill-color: var(--color-slate-900);
+  caret-color: var(--color-slate-900);
+  transition: background-color 9999s ease-out 0s;
+}
+
+/* Responsif (FE-09): item grid boleh menyusut lebih kecil dari isinya (tabel, blok kode),
+   sehingga isi yang lebar digulir di dalam kartunya, bukan melebarkan seluruh halaman. */
+.grid > * {
+  min-width: 0;
+}

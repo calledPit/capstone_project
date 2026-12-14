@@ -1,0 +1,18 @@
+# Dependensi dan hasil build
+node_modules/
+dist/
+*.exe
+
+# Rahasia dan konfigurasi lokal
+.env
+.env.*
+*.pem
+*.key
+
+# Lain-lain
+.DS_Store
+Thumbs.db
+*.log
+
+# Database dan kunci enkripsi lokal backend (berisi data dan rahasia)
+backend/data/
