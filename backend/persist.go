@@ -12,10 +12,9 @@ import (
 // BE-04: penyimpanan data.
 //
 // Seluruh data (akun, aplikasi, alert, log event, konfigurasi notifikasi, audit trail, hasil
-// evaluasi model) disimpan ke satu file database JSON: data/sibersentri-db.json.
-// Penulisan atomik (tulis file sementara lalu rename) agar file tidak rusak bila server mati
-// di tengah penulisan. Rahasia kanal notifikasi dienkripsi (security.go), password dan
-// API key hanya disimpan sebagai hash.
+// evaluasi model) disimpan ke PostgreSQL (pgstore.go, skema di schema.sql) atau, bila
+// database tidak dikonfigurasi, ke file JSON. Rahasia kanal notifikasi dienkripsi
+// (security.go), password dan API key hanya disimpan sebagai hash.
 
 const dbVersion = 1
 
@@ -155,49 +154,90 @@ func (s *Store) restore(snap dbSnapshot) error {
 	return nil
 }
 
-func (s *Store) dbPath() string { return filepath.Join(s.dataDir, "sibersentri-db.json") }
+// ---------- Lapisan penyimpanan ----------
+//
+// Data aktif dipegang di memori (Store). Setiap ada perubahan, autosave menulis seluruh data
+// ke penyimpanan paling lambat 1 detik kemudian. Ada dua penyimpanan:
+//   - PostgreSQL (pgstore.go), dipakai bila SIBERSENTRI_DATABASE_URL diisi.
+//   - File JSON data/sibersentri-db.json, cadangan untuk menjalankan tanpa database server.
 
-// load memuat file database. false = file belum ada (pakai data awal).
-func (s *Store) load() (bool, error) {
-	b, err := os.ReadFile(s.dbPath())
+type storage interface {
+	name() string
+	// load membaca data. nil tanpa error = penyimpanan masih kosong.
+	load() (*dbSnapshot, error)
+	// prepare dipanggil dengan s.mu terkunci: menyalin data yang perlu ditulis.
+	// Fungsi yang dikembalikan melakukan penulisan sebenarnya di luar lock.
+	prepare(snap dbSnapshot) (func() error, error)
+}
+
+type fileStorage struct{ path string }
+
+func newFileStorage(dataDir string) *fileStorage {
+	return &fileStorage{path: filepath.Join(dataDir, "sibersentri-db.json")}
+}
+
+func (f *fileStorage) name() string { return "file JSON " + f.path }
+
+func (f *fileStorage) load() (*dbSnapshot, error) {
+	b, err := os.ReadFile(f.path)
 	if os.IsNotExist(err) {
-		return false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	var snap dbSnapshot
 	if err := json.Unmarshal(b, &snap); err != nil {
-		return false, fmt.Errorf("file database rusak: %w", err)
+		return nil, fmt.Errorf("file database rusak: %w", err)
 	}
-	return true, s.restore(snap)
+	return &snap, nil
 }
 
-// save menulis snapshot secara atomik. Pemanggil memegang s.mu (minimal RLock).
-func (s *Store) save() error {
-	b, err := json.MarshalIndent(s.snapshot(), "", "  ")
+// prepare: serialisasi di bawah lock, lalu tulis atomik (file sementara + rename) di luar lock.
+func (f *fileStorage) prepare(snap dbSnapshot) (func() error, error) {
+	b, err := json.MarshalIndent(snap, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return func() error {
+		tmp := f.path + ".tmp"
+		if err := os.WriteFile(tmp, b, 0o600); err != nil {
+			return err
+		}
+		return os.Rename(tmp, f.path)
+	}, nil
+}
+
+// saveNow menulis seluruh data sekarang juga (dipakai saat start).
+func (s *Store) saveNow() error {
+	s.mu.Lock()
+	write, err := s.db.prepare(s.snapshot())
+	s.dirty = false
+	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	tmp := s.dbPath() + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.dbPath())
+	return write()
 }
 
-// autosave menyimpan ke file paling lambat 1 detik setelah ada perubahan.
+// autosave menyimpan paling lambat 1 detik setelah ada perubahan.
 func (s *Store) autosave() {
 	for range time.Tick(time.Second) {
 		s.mu.Lock()
-		if s.dirty {
-			if err := s.save(); err != nil {
-				log.Printf("gagal menyimpan database: %v", err)
-			} else {
-				s.dirty = false
-			}
+		if !s.dirty {
+			s.mu.Unlock()
+			continue
 		}
+		write, err := s.db.prepare(s.snapshot())
+		s.dirty = false
 		s.mu.Unlock()
+		if err == nil {
+			err = write()
+		}
+		if err != nil {
+			log.Printf("gagal menyimpan ke %s: %v", s.db.name(), err)
+			s.markDirty() // coba lagi di putaran berikutnya
+		}
 	}
 }
 

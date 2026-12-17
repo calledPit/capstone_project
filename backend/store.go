@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"os"
 	"sort"
 	"strings"
@@ -11,7 +12,7 @@ import (
 	"time"
 )
 
-// Store memegang data di memori dan menyimpannya ke file database (persist.go)
+// Store memegang data di memori dan menyimpannya ke PostgreSQL atau file JSON (persist.go)
 // setiap kali ada perubahan, sehingga data tetap ada saat server di-restart.
 type Store struct {
 	mu            sync.RWMutex
@@ -39,6 +40,7 @@ type Store struct {
 	evaluation    *Evaluation // hasil evaluasi model terakhir (LLM-04)
 	box           *secretBox
 	dataDir       string
+	db            storage
 
 	// Konfigurasi notifikasi (notify.go)
 	channels     []*Channel
@@ -84,12 +86,37 @@ func NewStore(dataDir string) (*Store, error) {
 	s.box, s.dataDir = box, dataDir
 	s.llm = LLMConfig{URL: envOr("SIBERSENTRI_LLM_URL", "http://127.0.0.1:11434"), Model: envOr("SIBERSENTRI_LLM_MODEL", "qwen2.5:3b")}
 	s.llm.Enabled = os.Getenv("SIBERSENTRI_LLM_URL") != ""
-	found, err := s.load()
+	file := newFileStorage(dataDir)
+	s.db = file
+	if url := os.Getenv("SIBERSENTRI_DATABASE_URL"); url != "" {
+		pg, err := openPostgres(url)
+		if err != nil {
+			return nil, err
+		}
+		s.db = pg
+	}
+	log.Printf("penyimpanan: %s", s.db.name())
+
+	snap, err := s.db.load()
 	if err != nil {
 		return nil, err
 	}
-	if !found {
-		if err := s.save(); err != nil {
+	if snap == nil && s.db != storage(file) {
+		// Database baru: pindahkan data dari file JSON lama bila ada.
+		if snap, err = file.load(); err != nil {
+			return nil, err
+		}
+		if snap != nil {
+			log.Printf("memindahkan data dari %s ke %s", file.path, s.db.name())
+		}
+	}
+	if snap != nil {
+		if err := s.restore(*snap); err != nil {
+			return nil, err
+		}
+	}
+	if snap == nil || s.db != storage(file) {
+		if err := s.saveNow(); err != nil {
 			return nil, err
 		}
 	}
